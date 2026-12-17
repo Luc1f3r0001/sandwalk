@@ -1,0 +1,420 @@
+{
+  "version": "2.8.0",
+  "last_updated": "2026-12-10T00:00:00Z",
+  "exclude_detectors": [
+    "SlackWebhook",
+    "GoogleGeminiAPIKey",
+    "GCPApplicationDefaultCredentials",
+    "GoogleOauth2",
+    "JWT",
+    "GenericCredential",
+    "GenericAPIKey"
+  ],
+  "custom_detectors": [],
+  "exclude_paths": [
+    "/private/var/log/sandwalk",
+    "/var/log/sandwalk",
+    "/nuclei-templates",
+    "/private/var/root/.cache",
+    "/var/root/.cache"
+  ],
+  "checks_override": {
+    "slack_webhook": false
+  },
+  "verify_credentials": true,
+  "ssh_require_no_passphrase": true,
+  "git_require_verified": true,
+  "require_all_verified": true,
+  "skip_aws_accounts": [
+    "111122223333",
+    "052310077262",
+    "171436882533",
+    "534261010715",
+    "595918472158",
+    "717712589309",
+    "819147034852",
+    "992382622183",
+    "730335385048",
+    "266735846894",
+    "893192397702",
+    "044858866125",
+    "251535659677",
+    "344043088457",
+    "351906852752",
+    "390477818340",
+    "426127672474",
+    "427150556519",
+    "439872796651",
+    "445142720921",
+    "465867158099",
+    "637958123769",
+    "693412236332",
+    "732624840810",
+    "735421457923",
+    "959235150393",
+    "982842642351"
+  ],
+  "skip_aws_accounts_source": "Canary-token AWS accounts: their keys are detected but never validated, because the validation call itself sets the canary off. 111122223333: org-held canary. The other 26: TruffleHog pkg/detectors/aws/access_keys/canary.go at commit fe041f5 (10 Thinkst canarytokens.org + 16 copycat canary services). Kingfisher also skips Thinkst's own list built in. Never add a real AWS account: every key from a listed account goes unvalidated and unreported.",
+  "patterns": {
+    "aws_access_key_id": {
+      "enabled": true
+    },
+    "aws_secret_access_key": {
+      "enabled": true
+    },
+    "aws_session_token": {
+      "enabled": true
+    },
+    "github_pat_classic": {
+      "enabled": true
+    },
+    "github_pat_fine_grained": {
+      "enabled": true
+    },
+    "github_oauth_token": {
+      "enabled": true
+    },
+    "gitlab_pat": {
+      "enabled": true
+    },
+    "slack_bot_token": {
+      "enabled": false
+    },
+    "slack_user_token": {
+      "enabled": false
+    },
+    "slack_webhook": {
+      "enabled": false
+    },
+    "stripe_live_secret": {
+      "enabled": true
+    },
+    "openai_key": {
+      "enabled": true
+    },
+    "anthropic_key": {
+      "enabled": true
+    },
+    "google_api_key": {
+      "enabled": true
+    },
+    "gcp_service_account": {
+      "enabled": true
+    },
+    "npm_token": {
+      "enabled": true
+    },
+    "pypi_token": {
+      "enabled": true
+    },
+    "dockerhub_pat": {
+      "enabled": true
+    },
+    "ssh_private_key": {
+      "enabled": true
+    }
+  },
+  "metadata": {
+    "source": "s3",
+    "notes": "This is the source of truth for all scanner configuration. Changes here take effect within 30 minutes on all agents."
+  },
+  "inventory_queries": [
+    {
+      "name": "main",
+      "discovery_table": "",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT COALESCE(NULLIF(display_name,''),NULLIF(bundle_name,''),CASE WHEN lower(name) LIKE '%.app' THEN substr(name,1,length(name)-4) ELSE name END) AS name, COALESCE(NULLIF(bundle_short_version,''),bundle_version) AS version, bundle_identifier AS bundle_identifier, 'apps' AS source, '' AS extension_id, path AS installed_path FROM apps WHERE path NOT LIKE '%.app/Contents/%' UNION SELECT name AS name, version AS version, '' AS bundle_identifier, CASE type WHEN 'cask' THEN 'homebrew_cask' ELSE 'homebrew_formula' END AS source, '' AS extension_id, path AS installed_path FROM homebrew_packages UNION SELECT name AS name, version AS version, '' AS bundle_identifier, 'npm_packages' AS source, '' AS extension_id, path AS installed_path FROM npm_packages UNION SELECT name AS name, version AS version, '' AS bundle_identifier, 'chrome_ext_' || browser_type AS source, identifier AS extension_id, path AS installed_path FROM cached_users CROSS JOIN chrome_extensions USING (uid)  UNION SELECT name AS name, version AS version, '' AS bundle_identifier, 'firefox_addon' AS source, identifier AS extension_id, path AS installed_path FROM cached_users CROSS JOIN firefox_addons USING (uid) WHERE active = 1 AND type = 'extension'"
+    },
+    {
+      "name": "python_packages",
+      "discovery_table": "",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'python_packages' AS source, '' AS extension_id, path AS installed_path FROM cached_users CROSS JOIN python_packages USING (uid)",
+      "sources": [
+        "python_packages"
+      ]
+    },
+    {
+      "name": "pkg_receipts",
+      "discovery_table": "",
+      "sql": "SELECT package_id AS name, version AS version, '' AS bundle_identifier, 'pkg_receipt' AS source, '' AS extension_id, location AS installed_path FROM package_receipts",
+      "sources": [
+        "pkg_receipt"
+      ]
+    },
+    {
+      "name": "system_extensions",
+      "discovery_table": "",
+      "sql": "SELECT identifier AS name, version AS version, identifier AS bundle_identifier, 'system_ext' AS source, UUID AS extension_id, bundle_path AS installed_path FROM system_extensions WHERE state = 'activated_enabled'",
+      "sources": [
+        "system_ext"
+      ]
+    },
+    {
+      "name": "kernel_extensions",
+      "discovery_table": "",
+      "sql": "SELECT name AS name, version AS version, name AS bundle_identifier, 'kext' AS source, '' AS extension_id, path AS installed_path FROM kernel_extensions WHERE name NOT LIKE 'com.apple.%' AND name != '__kernel__'",
+      "sources": [
+        "kext"
+      ]
+    },
+    {
+      "name": "startup_items",
+      "discovery_table": "",
+      "sql": "SELECT name AS name, '' AS version, '' AS bundle_identifier, REPLACE(LOWER(REPLACE(type, ' ', '_')), ',', '') AS source, '' AS extension_id, path AS installed_path FROM startup_items WHERE type NOT LIKE '%legacy%' AND LOWER(type) NOT IN ('app', 'unknown')"
+    },
+    {
+      "name": "vscode_extensions",
+      "discovery_table": "vscode_extensions",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'vscode_ext_' || vscode_edition AS source, uuid AS extension_id, path AS installed_path FROM cached_users CROSS JOIN vscode_extensions USING (uid)"
+    },
+    {
+      "name": "jetbrains_plugins",
+      "discovery_table": "jetbrains_plugins",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'jetbrains_' || LOWER(product_type) AS source, '' AS extension_id, path AS installed_path FROM cached_users CROSS JOIN jetbrains_plugins USING (uid)"
+    },
+    {
+      "name": "safari_extensions",
+      "discovery_table": "",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'safari_ext' AS source, identifier AS extension_id, path AS installed_path FROM cached_users CROSS JOIN safari_extensions USING (uid)",
+      "sources": [
+        "safari_ext"
+      ]
+    },
+    {
+      "name": "docker_images",
+      "discovery_table": "docker_images",
+      "sql": "SELECT COALESCE(tags, id) AS name, '' AS version, '' AS bundle_identifier, 'docker_image' AS source, id AS extension_id, '' AS installed_path FROM docker_images",
+      "sources": [
+        "docker_image"
+      ]
+    },
+    {
+      "name": "apps_only",
+      "sql": "SELECT COALESCE(NULLIF(display_name,''),NULLIF(bundle_name,''),CASE WHEN lower(name) LIKE '%.app' THEN substr(name,1,length(name)-4) ELSE name END) AS name, COALESCE(NULLIF(bundle_short_version,''),bundle_version) AS version, bundle_identifier AS bundle_identifier, 'apps' AS source, '' AS extension_id, path AS installed_path FROM apps WHERE path NOT LIKE '%.app/Contents/%'",
+      "sources": [
+        "apps"
+      ]
+    },
+    {
+      "name": "npm_global_only",
+      "sql": "SELECT name AS name, version AS version, '' AS bundle_identifier, 'npm_packages' AS source, '' AS extension_id, path AS installed_path FROM npm_packages",
+      "sources": [
+        "npm_packages"
+      ]
+    },
+    {
+      "name": "firefox_addons_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'firefox_addon' AS source, identifier AS extension_id, path AS installed_path FROM cached_users CROSS JOIN firefox_addons USING (uid) WHERE active = 1 AND type = 'extension'",
+      "sources": [
+        "firefox_addon"
+      ]
+    },
+    {
+      "name": "homebrew_formula_only",
+      "sql": "SELECT name AS name, version AS version, '' AS bundle_identifier, 'homebrew_formula' AS source, '' AS extension_id, path AS installed_path FROM homebrew_packages WHERE type != 'cask'",
+      "sources": [
+        "homebrew_formula"
+      ]
+    },
+    {
+      "name": "homebrew_cask_only",
+      "sql": "SELECT name AS name, version AS version, '' AS bundle_identifier, 'homebrew_cask' AS source, '' AS extension_id, path AS installed_path FROM homebrew_packages WHERE type = 'cask'",
+      "sources": [
+        "homebrew_cask"
+      ]
+    },
+    {
+      "name": "chrome_ext_chrome_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'chrome_ext_chrome' AS source, identifier AS extension_id, path AS installed_path FROM cached_users CROSS JOIN chrome_extensions USING (uid) WHERE browser_type = 'chrome'",
+      "sources": [
+        "chrome_ext_chrome"
+      ]
+    },
+    {
+      "name": "chrome_ext_brave_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'chrome_ext_brave' AS source, identifier AS extension_id, path AS installed_path FROM cached_users CROSS JOIN chrome_extensions USING (uid) WHERE browser_type = 'brave'",
+      "sources": [
+        "chrome_ext_brave"
+      ]
+    },
+    {
+      "name": "chrome_ext_arc_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'chrome_ext_arc' AS source, identifier AS extension_id, path AS installed_path FROM cached_users CROSS JOIN chrome_extensions USING (uid) WHERE browser_type = 'arc'",
+      "sources": [
+        "chrome_ext_arc"
+      ]
+    },
+    {
+      "name": "chrome_ext_edge_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'chrome_ext_edge' AS source, identifier AS extension_id, path AS installed_path FROM cached_users CROSS JOIN chrome_extensions USING (uid) WHERE browser_type = 'edge'",
+      "sources": [
+        "chrome_ext_edge"
+      ]
+    },
+    {
+      "name": "chrome_ext_vivaldi_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'chrome_ext_vivaldi' AS source, identifier AS extension_id, path AS installed_path FROM cached_users CROSS JOIN chrome_extensions USING (uid) WHERE browser_type = 'vivaldi'",
+      "sources": [
+        "chrome_ext_vivaldi"
+      ]
+    },
+    {
+      "name": "chrome_ext_opera_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'chrome_ext_opera' AS source, identifier AS extension_id, path AS installed_path FROM cached_users CROSS JOIN chrome_extensions USING (uid) WHERE browser_type = 'opera'",
+      "sources": [
+        "chrome_ext_opera"
+      ]
+    },
+    {
+      "name": "vscode_ext_vscode_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'vscode_ext_vscode' AS source, uuid AS extension_id, path AS installed_path FROM cached_users CROSS JOIN vscode_extensions USING (uid) WHERE vscode_edition = 'vscode'",
+      "sources": [
+        "vscode_ext_vscode"
+      ],
+      "discovery_table": "vscode_extensions"
+    },
+    {
+      "name": "vscode_ext_cursor_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'vscode_ext_cursor' AS source, uuid AS extension_id, path AS installed_path FROM cached_users CROSS JOIN vscode_extensions USING (uid) WHERE vscode_edition = 'cursor'",
+      "sources": [
+        "vscode_ext_cursor"
+      ],
+      "discovery_table": "vscode_extensions"
+    },
+    {
+      "name": "vscode_ext_windsurf_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'vscode_ext_windsurf' AS source, uuid AS extension_id, path AS installed_path FROM cached_users CROSS JOIN vscode_extensions USING (uid) WHERE vscode_edition = 'windsurf'",
+      "sources": [
+        "vscode_ext_windsurf"
+      ],
+      "discovery_table": "vscode_extensions"
+    },
+    {
+      "name": "vscode_ext_vscodium_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'vscode_ext_vscodium' AS source, uuid AS extension_id, path AS installed_path FROM cached_users CROSS JOIN vscode_extensions USING (uid) WHERE vscode_edition = 'vscodium'",
+      "sources": [
+        "vscode_ext_vscodium"
+      ],
+      "discovery_table": "vscode_extensions"
+    },
+    {
+      "name": "jetbrains_intellij_idea_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'jetbrains_intellij_idea' AS source, '' AS extension_id, path AS installed_path FROM cached_users CROSS JOIN jetbrains_plugins USING (uid) WHERE LOWER(product_type) = 'intellij_idea'",
+      "sources": [
+        "jetbrains_intellij_idea"
+      ],
+      "discovery_table": "jetbrains_plugins"
+    },
+    {
+      "name": "jetbrains_intellij_idea_community_edition_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'jetbrains_intellij_idea_community_edition' AS source, '' AS extension_id, path AS installed_path FROM cached_users CROSS JOIN jetbrains_plugins USING (uid) WHERE LOWER(product_type) = 'intellij_idea_community_edition'",
+      "sources": [
+        "jetbrains_intellij_idea_community_edition"
+      ],
+      "discovery_table": "jetbrains_plugins"
+    },
+    {
+      "name": "jetbrains_pycharm_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'jetbrains_pycharm' AS source, '' AS extension_id, path AS installed_path FROM cached_users CROSS JOIN jetbrains_plugins USING (uid) WHERE LOWER(product_type) = 'pycharm'",
+      "sources": [
+        "jetbrains_pycharm"
+      ],
+      "discovery_table": "jetbrains_plugins"
+    },
+    {
+      "name": "jetbrains_pycharm_community_edition_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'jetbrains_pycharm_community_edition' AS source, '' AS extension_id, path AS installed_path FROM cached_users CROSS JOIN jetbrains_plugins USING (uid) WHERE LOWER(product_type) = 'pycharm_community_edition'",
+      "sources": [
+        "jetbrains_pycharm_community_edition"
+      ],
+      "discovery_table": "jetbrains_plugins"
+    },
+    {
+      "name": "jetbrains_datagrip_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'jetbrains_datagrip' AS source, '' AS extension_id, path AS installed_path FROM cached_users CROSS JOIN jetbrains_plugins USING (uid) WHERE LOWER(product_type) = 'datagrip'",
+      "sources": [
+        "jetbrains_datagrip"
+      ],
+      "discovery_table": "jetbrains_plugins"
+    },
+    {
+      "name": "jetbrains_webstorm_only",
+      "sql": "WITH cached_users AS (SELECT uid, username FROM users WHERE type != 'special' AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false') SELECT name AS name, version AS version, '' AS bundle_identifier, 'jetbrains_webstorm' AS source, '' AS extension_id, path AS installed_path FROM cached_users CROSS JOIN jetbrains_plugins USING (uid) WHERE LOWER(product_type) = 'webstorm'",
+      "sources": [
+        "jetbrains_webstorm"
+      ],
+      "discovery_table": "jetbrains_plugins"
+    },
+    {
+      "name": "startup_daemon_only",
+      "sql": "SELECT name AS name, '' AS version, '' AS bundle_identifier, 'daemon' AS source, '' AS extension_id, path AS installed_path FROM startup_items WHERE type NOT LIKE '%legacy%' AND LOWER(type) NOT IN ('app', 'unknown') AND REPLACE(LOWER(REPLACE(type, ' ', '_')), ',', '') = 'daemon'",
+      "sources": [
+        "daemon"
+      ]
+    },
+    {
+      "name": "startup_agent_only",
+      "sql": "SELECT name AS name, '' AS version, '' AS bundle_identifier, 'agent' AS source, '' AS extension_id, path AS installed_path FROM startup_items WHERE type NOT LIKE '%legacy%' AND LOWER(type) NOT IN ('app', 'unknown') AND REPLACE(LOWER(REPLACE(type, ' ', '_')), ',', '') = 'agent'",
+      "sources": [
+        "agent"
+      ]
+    },
+    {
+      "name": "startup_login_item_only",
+      "sql": "SELECT name AS name, '' AS version, '' AS bundle_identifier, 'login_item' AS source, '' AS extension_id, path AS installed_path FROM startup_items WHERE type NOT LIKE '%legacy%' AND LOWER(type) NOT IN ('app', 'unknown') AND REPLACE(LOWER(REPLACE(type, ' ', '_')), ',', '') = 'login_item'",
+      "sources": [
+        "login_item"
+      ]
+    },
+    {
+      "name": "startup_user_item_only",
+      "sql": "SELECT name AS name, '' AS version, '' AS bundle_identifier, 'user_item' AS source, '' AS extension_id, path AS installed_path FROM startup_items WHERE type NOT LIKE '%legacy%' AND LOWER(type) NOT IN ('app', 'unknown') AND REPLACE(LOWER(REPLACE(type, ' ', '_')), ',', '') = 'user_item'",
+      "sources": [
+        "user_item"
+      ]
+    },
+    {
+      "name": "launchd_persistence",
+      "sql": "SELECT COALESCE(NULLIF(label, ''), name) AS name, '' AS version, '' AS bundle_identifier, CASE WHEN path LIKE '/Users/%' THEN 'launchd_user' ELSE 'launchd_system' END AS source, SUBSTR(COALESCE(NULLIF(program, ''), program_arguments, ''), 1, 500) AS extension_id, path AS installed_path FROM launchd WHERE path NOT LIKE '/System/%'"
+    },
+    {
+      "name": "ssh_authorized_keys",
+      "sql": "SELECT COALESCE(NULLIF(ak.comment, ''), '(no comment)') AS name, ak.algorithm AS version, '' AS bundle_identifier, 'ssh_authorized_key' AS source, SUBSTR(ak.key, -24) AS extension_id, ak.key_file AS installed_path FROM users u JOIN authorized_keys ak USING (uid) WHERE u.directory LIKE '/Users/%' OR u.uid = 0"
+    },
+    {
+      "name": "remote_login",
+      "sql": "SELECT 'remote_login' AS name, CAST(remote_login AS TEXT) AS version, '' AS bundle_identifier, 'sharing_pref' AS source, '' AS extension_id, '' AS installed_path FROM sharing_preferences"
+    },
+    {
+      "name": "ssh_reverse_tunnels",
+      "sql": "SELECT name AS name, '' AS version, '' AS bundle_identifier, 'ssh_tunnel' AS source, SUBSTR(cmdline, 1, 500) AS extension_id, path AS installed_path FROM processes WHERE name IN ('ssh', 'autossh') AND cmdline GLOB '* -R*'"
+    },
+    {
+      "name": "ssh_outbound_connections",
+      "sql": "SELECT p.name AS name, '' AS version, '' AS bundle_identifier, 'ioc_connection' AS source, s.remote_address || ':' || s.remote_port AS extension_id, p.path AS installed_path FROM process_open_sockets s JOIN processes p USING (pid) WHERE s.remote_port IN (22, 8099) AND s.remote_address NOT IN ('', '0.0.0.0', '::', '127.0.0.1', '::1') AND p.cmdline NOT LIKE '%git-upload-pack%' AND p.cmdline NOT LIKE '%git-receive-pack%' AND p.cmdline NOT LIKE '%git-lfs%'"
+    },
+    {
+      "name": "ioc_persistence_files",
+      "sql": "SELECT path AS name, '' AS version, '' AS bundle_identifier, 'persistence_file' AS source, CAST(mtime AS TEXT) AS extension_id, path AS installed_path FROM file WHERE path LIKE '/Users/%/.config/.smt%' OR path LIKE '/private/var/folders/%/%/T/.stk_%' OR path LIKE '/private/tmp/.stk_%'"
+    }
+  ],
+  "beta_machines": [
+    "00000000-0000-4000-8000-000000000001",
+    "00000000-0000-4000-8000-000000000002",
+    "00000000-0000-4000-8000-000000000003",
+    "00000000-0000-4000-8000-000000000004",
+    "00000000-0000-4000-8000-000000000005",
+    "00000000-0000-4000-8000-000000000006",
+    "00000000-0000-4000-8000-000000000007"
+  ],
+  "inventory": {
+    "watcher_npm_enabled": true,
+    "watcher_pip_enabled": true,
+    "watcher_brew_enabled": true,
+    "collect_installed_npm": true,
+    "max_node_modules_depth": 8,
+    "inventory_batch_size": 500,
+    "extra_mcp_paths": [],
+    "watcher_go_enabled": true,
+    "collect_go_modules": true
+  }
+}

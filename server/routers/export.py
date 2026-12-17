@@ -1,11 +1,35 @@
 import csv
+import datetime as _dt
 import io
+import json
+from decimal import Decimal as _Decimal
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse, PlainTextResponse
 from server.database import db
-from server.auth import require_admin
+from server.auth import require_settings_admin
 
-router = APIRouter(prefix="/api/export", tags=["export"], dependencies=[Depends(require_admin)])
+
+def _json_default(obj):
+    """Serialise DB-native types that stdlib json rejects.
+
+    MySQL DATETIME columns come back as datetime objects, so a plain
+    json.dumps() of a row dict raises
+    "TypeError: Object of type datetime is not JSON serializable".
+    SARIF wants ISO-8601 timestamps anyway.
+    """
+    if isinstance(obj, (_dt.datetime, _dt.date)):
+        return obj.isoformat()
+    if isinstance(obj, _Decimal):
+        return int(obj) if obj == obj.to_integral_value() else float(obj)
+    if isinstance(obj, _dt.timedelta):
+        return obj.total_seconds()
+    if isinstance(obj, (bytes, bytearray)):
+        return obj.decode("utf-8", "replace")
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+# Bulk credential export — the single highest-value action in the product.
+router = APIRouter(prefix="/api/export", tags=["export"],
+                   dependencies=[Depends(require_settings_admin)])
 
 
 @router.get("/csv")
@@ -85,7 +109,7 @@ def export_sarif():
         "runs": [{
             "tool": {
                 "driver": {
-                    "name": "Sandwalk",
+                    "name": "Acme Sandwalk",
                     "version": "1.0.0",
                     "rules": [],
                 }
@@ -94,9 +118,8 @@ def export_sarif():
         }],
     }
 
-    import json
     return PlainTextResponse(
-        content=json.dumps(sarif, indent=2),
+        content=json.dumps(sarif, indent=2, default=_json_default),
         media_type="application/json",
         headers={"Content-Disposition": "attachment; filename=findings.sarif.json"},
     )

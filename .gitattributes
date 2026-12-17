@@ -1,4 +1,6 @@
-# Vendored third-party dependency bundled into the Lambda deployment package.
-# Exclude it from GitHub Linguist language statistics (it is not our source).
+# Vendored third-party dependencies bundled into Lambda deployment packages.
+# Exclude from GitHub Linguist language statistics.
 terraform/lambda/consumer/pymysql/** linguist-vendored
 terraform/lambda/consumer/pymysql-*.dist-info/** linguist-vendored
+terraform/lambda/rescan/pymysql/** linguist-vendored
+terraform/lambda/rescan/pymysql-*.dist-info/** linguist-vendored

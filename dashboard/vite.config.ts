@@ -19,6 +19,9 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": "http://localhost:8000",
+      // /auth too, so the local dev server can exercise the real login flow
+      // instead of needing the VITE_SKIP_AUTH bypass.
+      "/auth": "http://localhost:8000",
     },
   },
 });

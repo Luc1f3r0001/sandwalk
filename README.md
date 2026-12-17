@@ -2,7 +2,7 @@
 
 ![Platform](https://img.shields.io/badge/platform-macOS-black)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
-![Version](https://img.shields.io/badge/version-1.3.8-blue)
+![Version](https://img.shields.io/badge/version-1.4.49-blue)
 ![License](https://img.shields.io/badge/license-Apache%202.0-green)
 
 **Sandwalk** is a continuous **endpoint secrets scanner** for macOS developer fleets. It runs as a single Go binary on every Mac, finds leaked credentials, **validates them live** against their provider, and reports only **confirmed-active** ones to a self-hosted dashboard — without ever storing the plaintext.
@@ -19,13 +19,13 @@ Sandwalk watches that endpoint. Because it covers the whole fleet, it's also a *
 
 - **Endpoint coverage** — one Go binary as a root LaunchDaemon on every Mac; no per-project setup.
 - **Only live secrets** — every finding is validated against its provider. Dead and unverifiable matches are dropped, so the dashboard has zero noise.
-- **17 detectors** — the credentials worms chase: npm, PyPI, GitHub, GitLab, AWS, GCP, Google, Stripe, Razorpay, OpenAI, Anthropic, DockerHub, SSH/TLS.
+- **16 detectors** — the credentials worms chase: npm, PyPI, GitHub, GitLab, AWS, GCP, Google, Stripe, OpenAI, Anthropic, DockerHub, SSH/TLS.
 - **Three detection modes** — real-time FSEvents watcher, incremental daily sweep, and git-history walker.
 - **Never stores your secrets** — the server holds only a value hash and a masked hint; validation runs on the device and returns only a verdict.
 
 ## How It Works
 
-Sandwalk runs one engine ([MongoDB Kingfisher](https://github.com/mongodb/kingfisher)), scoped to the 17 detectors, fed by three sources:
+Sandwalk runs one engine ([MongoDB Kingfisher](https://github.com/mongodb/kingfisher)), scoped to the 16 detectors, fed by three sources:
 
 1. **Real-time watcher** — FSEvents scans each file on create/modify/rename and uploads findings immediately.
 2. **Incremental sweep** — a SQLite manifest (`path, size, ctime, inode, ruleset`) means the daily sweep re-scans only changed files.
@@ -48,10 +48,10 @@ Findings flow **agent → API Gateway → SQS → Lambda → RDS → Sandwalk Se
 ```bash
 git clone https://github.com/Luc1f3r0001/sandwalk.git
 cd sandwalk
-bash build.sh 1.3.8
+bash build.sh 1.4.49
 ```
 
-This produces `releases/Sandwalk-1.3.8.pkg`. Push it to the target Mac device group via your MDM. Rollout details in [`setup/`](setup/).
+This produces `releases/Sandwalk-1.4.49.pkg`. Push it to the target Mac device group via your MDM. Rollout details in [`setup/`](setup/).
 
 ## Credits
 

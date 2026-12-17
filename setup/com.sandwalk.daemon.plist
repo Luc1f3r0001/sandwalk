@@ -19,7 +19,7 @@
         <key>SCANNER_SERVER_URL</key>
         <string>https://api.sandwalk.example.com</string>
         <key>DASHBOARD_URL</key>
-        <string>https://sandwalk.example.com</string>
+        <string>https://dashboard.sandwalk.example.com</string>
         <key>AGENT_KEY</key>
         <string>__AGENT_KEY__</string>
         <key>SANDWALK_KINGFISHER</key>

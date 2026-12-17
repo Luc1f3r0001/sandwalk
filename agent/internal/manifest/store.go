@@ -41,24 +41,42 @@ func Open(path string) (*Store, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
+// IsEmpty reports whether the manifest has never recorded a file, i.e. this is
+// a genuine first install rather than an upgrade or a restart. The manifest
+// lives in /var/db/sandwalk, which the installer does not remove, so it
+// survives package upgrades — which is what makes it a reliable signal.
+func (s *Store) IsEmpty() (bool, error) {
+	var n int
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM manifest LIMIT 1)`).Scan(&n); err != nil {
+		return false, err
+	}
+	return n == 0, nil
+}
+
 // Plan walks the roots and decides which files need (re)scanning. A file is
 // scanned when it is new, when its size/ctime/inode changed, or when the ruleset
 // version changed since it was last scanned. It also returns the set of paths
 // seen on disk (for deletion detection) and the paths deleted since last sweep.
-func (s *Store) Plan(roots, excludes []string, rulesetVersion string) (toScan []string, gitRepos []string, deleted []string, err error) {
+// forceGit forces all discovered git repos to be re-scanned regardless of whether
+// their reflog changed — used by the daily sweep to ensure commit metadata is
+// always populated even when no new commits were made.
+// deletedGitRepos contains repo root paths that were in the manifest but no
+// longer exist on disk — their git findings should be reconciled (removed_active
+// or rotated) just like deleted regular files.
+func (s *Store) Plan(roots, excludes []string, rulesetVersion string, forceGit bool) (toScan []string, gitRepos []string, deleted []string, deletedGitRepos []string, err error) {
 	// Load existing manifest into memory for fast comparison.
 	prev := map[string]FileKey{}
 	prevRuleset := map[string]string{}
 	rows, err := s.db.Query(`SELECT path, size, ctime_ns, inode, ruleset_version FROM manifest`)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		var p, rv string
 		var k FileKey
 		if err := rows.Scan(&p, &k.Size, &k.CtimeNs, &k.Inode, &rv); err != nil {
 			rows.Close()
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		prev[p] = k
 		prevRuleset[p] = rv
@@ -76,11 +94,13 @@ func (s *Store) Plan(roots, excludes []string, rulesetVersion string) (toScan []
 		},
 		func(repo string, key FileKey) {
 			// Track each git repo's history state under a "git:" key. Re-scan its
-			// history only when the reflog/.git changed or the ruleset changed.
+			// history when the reflog/.git changed, the ruleset changed, or forceGit
+			// is set (daily sweep — ensures commit metadata is populated even when
+			// no new commits have been made since the last scan).
 			gk := "git:" + repo
 			seen[gk] = true
 			old, existed := prev[gk]
-			if !existed || old != key || prevRuleset[gk] != rulesetVersion {
+			if !existed || old != key || prevRuleset[gk] != rulesetVersion || forceGit {
 				gitRepos = append(gitRepos, repo)
 			}
 		},
@@ -91,21 +111,32 @@ func (s *Store) Plan(roots, excludes []string, rulesetVersion string) (toScan []
 	// (b) it is now excluded (skipPathPrefixes/skipSubstrings added after the fact) —
 	//     those paths will never appear in `seen` again and their findings should
 	//     be reconciled (e.g. Spotlight journals after `mdutil -E /`).
-	// Skip "git:" pseudo-entries — those aren't dashboard findings.
 	for p := range prev {
 		if strings.HasPrefix(p, "git:") {
+			// If a git repo that was previously scanned is no longer seen on disk,
+			// its findings should be reconciled (removed_active / rotated). Return
+			// the bare repo path (strip "git:" prefix) for the daemon to handle.
+			repoPath := strings.TrimPrefix(p, "git:")
+			if !seen[p] && underAnyRoot(repoPath, roots) {
+				deletedGitRepos = append(deletedGitRepos, repoPath)
+			}
 			continue
 		}
 		if !seen[p] && underAnyRoot(p, roots) {
 			deleted = append(deleted, p)
 		}
 	}
-	return toScan, gitRepos, deleted, nil
+	return toScan, gitRepos, deleted, deletedGitRepos, nil
 }
 
 func underAnyRoot(path string, roots []string) bool {
 	for _, r := range roots {
-		if r == "/" || (len(path) >= len(r) && path[:len(r)] == r) {
+		if r == "/" {
+			return true
+		}
+		// Require a path separator after the prefix so /var/foo doesn't match /var/foobar.
+		if len(path) >= len(r) && path[:len(r)] == r &&
+			(len(path) == len(r) || path[len(r)] == '/') {
 			return true
 		}
 	}

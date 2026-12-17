@@ -126,17 +126,6 @@ PATTERNS: list[Pattern] = [
         remediation="dashboard.stripe.com → Developers → API Keys → Roll key immediately. Review API logs for unauthorized charges.",
     ),
 
-    # ── Razorpay ─────────────────────────────────────────────────────────────────
-    Pattern(
-        id="razorpay_key_id",
-        name="Razorpay Key ID",
-        regex=r"\b(rzp_live_[A-Za-z0-9]{14})\b",
-        severity="critical", category="payment",
-        verify_type="razorpay",
-        blast_radius="Live payment ops — create orders, capture payments, issue refunds, access customer data.",
-        remediation="dashboard.razorpay.com → Settings → API Keys → Regenerate. Pair with new secret immediately.",
-    ),
-
     # ── OpenAI ───────────────────────────────────────────────────────────────────
     Pattern(
         id="openai_key",

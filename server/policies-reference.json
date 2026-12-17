@@ -12,11 +12,8 @@
   ],
   "custom_detectors": [],
   "exclude_paths": [
-    "/private/var/log/secrets-scanner",
-    "/var/log/secrets-scanner",
     "/private/var/log/sandwalk",
     "/var/log/sandwalk",
-    "/.claude-odyssey",
     "/nuclei-templates",
     "/private/var/root/.cache",
     "/var/root/.cache"
@@ -60,9 +57,6 @@
       "enabled": false
     },
     "stripe_live_secret": {
-      "enabled": true
-    },
-    "razorpay_key_id": {
       "enabled": true
     },
     "openai_key": {

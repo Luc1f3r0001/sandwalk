@@ -3,17 +3,73 @@ Database setup — MySQL (production) or SQLite (local dev).
 Set DB_ENGINE=mysql and DB_HOST/DB_NAME/DB_SECRET to use MySQL.
 """
 import os
+import sys
 import json
 import sqlite3
+import threading
+import time
 from pathlib import Path
 from contextlib import contextmanager
 
 DB_ENGINE = os.getenv("DB_ENGINE", "sqlite")
 
+# ── MySQL connection semaphore ────────────────────────────────────────────────
+# RDS db.t4g.micro has max_connections=60. Lambda SQS trigger uses up to 15
+# concurrent connections (see Lambda reserved concurrency). ECS must stay
+# below 45 to leave headroom. A BoundedSemaphore of 10 limits concurrent
+# DB access from ECS — requests beyond 10 block (wait) rather than failing.
+# This is simpler and more correct than a connection pool for sync endpoints.
+_DB_SEM = threading.BoundedSemaphore(10)
+
 
 # ── MySQL ─────────────────────────────────────────────────────────────────────
 
+# Credentials are fetched from Secrets Manager, never stored.
+#
+# The RDS master password is AWS-managed and rotates every 7 days. The task
+# definition previously carried DB_PASSWORD as a plain environment variable
+# baked in from terraform, so every rotation silently invalidated it: the next
+# task to start got "1045 Access denied", the container exited, and ECS
+# restarted it into the same failure forever. On 2026-08-24 that took the
+# dashboard down and blocked three deploys before the cause was found. Ingest
+# kept working throughout, because the consumer Lambda already read from
+# Secrets Manager — this brings the dashboard to the same footing.
+#
+# Cached because Secrets Manager is a network call and db() runs per request.
+# Invalidated on an auth failure (see _get_mysql) so a rotation self-heals on
+# the next request instead of requiring a redeploy.
+_creds_cache: tuple | None = None
+_creds_lock = threading.Lock()
+
+
+def _invalidate_creds() -> None:
+    global _creds_cache
+    with _creds_lock:
+        _creds_cache = None
+
+
 def _mysql_creds():
+    global _creds_cache
+    if _creds_cache:
+        return _creds_cache
+
+    arn = os.getenv("DB_SECRET_ARN", "")
+    if arn:
+        try:
+            import boto3
+            sm = boto3.client("secretsmanager", region_name=os.getenv("AWS_REGION", "us-east-1"))
+            d = json.loads(sm.get_secret_value(SecretId=arn)["SecretString"])
+            creds = (d.get("username", ""), d.get("password", ""))
+            with _creds_lock:
+                _creds_cache = creds
+            return creds
+        except Exception as e:
+            # Fall through to the env fallbacks rather than hard-failing: a
+            # Secrets Manager blip should not take the dashboard down when a
+            # usable credential may still be present in the environment.
+            print(f"WARNING: could not read DB creds from Secrets Manager: {e}", file=sys.stderr)
+
+    # Fallbacks, in order: a pre-resolved JSON blob, then discrete env vars.
     secret = os.getenv("DB_SECRET", "")
     if secret:
         try:
@@ -25,6 +81,23 @@ def _mysql_creds():
 
 
 def _get_mysql():
+    """Open a connection, refetching credentials once if auth is rejected.
+
+    1045 is what a rotated password looks like from here. Retrying once with
+    freshly fetched credentials turns a rotation from an outage into a single
+    slow request.
+    """
+    import pymysql
+    try:
+        return _connect_mysql()
+    except pymysql.err.OperationalError as e:
+        if (e.args[0] if e.args else None) == 1045:
+            _invalidate_creds()
+            return _connect_mysql()
+        raise
+
+
+def _connect_mysql():
     import pymysql
     user, password = _mysql_creds()
     conn = pymysql.connect(
@@ -33,8 +106,30 @@ def _get_mysql():
         user=user,
         password=password,
         database=os.getenv("DB_NAME", "sandwalk"),
-        autocommit=False,
+        # autocommit=True, deliberately.
+        #
+        # With autocommit=False every dashboard request ran inside an explicit
+        # REPEATABLE READ transaction that stayed open for the life of the
+        # request, holding a read view and locks. Against the concurrent SQS
+        # consumers upserting the software table that produced
+        # "(1213, 'Deadlock found when trying to get lock')" on plain SELECTs —
+        # a read-only dashboard query failing because of write contention it had
+        # no reason to participate in. Autocommit scopes each statement to
+        # itself, and READ COMMITTED drops the gap locking REPEATABLE READ needs.
+        autocommit=True,
+        # charset alone gives utf8mb4 + utf8mb4_0900_ai_ci on MySQL 8, which
+        # matches every table, so no explicit collation statement is needed.
         charset="utf8mb4",
+        # Exactly one, syntactically valid statement. `SET SESSION a=1, SESSION b=2`
+        # is NOT valid — the SESSION keyword may not be repeated per assignment —
+        # and an init_command that fails makes every connect fail, which reads as
+        # a connection timeout rather than a SQL error and is very hard to spot.
+        init_command="SET SESSION transaction_isolation='READ-COMMITTED'",
+        # Fail fast instead of hanging: without these a network or server-side
+        # problem blocks the worker thread for the full OS TCP timeout.
+        connect_timeout=5,
+        read_timeout=30,
+        write_timeout=30,
         cursorclass=pymysql.cursors.DictCursor,
     )
     return conn
@@ -62,10 +157,25 @@ def _wrap_mysql_conn(conn):
         def execute(self, sql, params=None):
             # Translate SQLite ? placeholders to MySQL %s
             sql = sql.replace("?", "%s")
-            if params is not None:
-                self._c.execute(sql, params)
-            else:
-                self._c.execute(sql)
+            # Retry transient lock errors. 1213 = deadlock, 1205 = lock wait
+            # timeout; both are advisory "try again" signals from InnoDB rather
+            # than real failures, and they show up here because the dashboard
+            # reads run alongside the SQS consumers writing the software table.
+            # Safe to retry a single statement because the connection is in
+            # autocommit mode, so there is no partial transaction to unwind.
+            for attempt in range(3):
+                try:
+                    if params is not None:
+                        self._c.execute(sql, params)
+                    else:
+                        self._c.execute(sql)
+                    return self
+                except Exception as e:
+                    code = e.args[0] if e.args else None
+                    if code in (1213, 1205) and attempt < 2:
+                        time.sleep(0.15 * (attempt + 1))
+                        continue
+                    raise
             return self
 
         def executemany(self, sql, seq):
@@ -141,17 +251,46 @@ def get_connection():
     return _get_sqlite()
 
 
+def _now_iso() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).isoformat()
+
+
 @contextmanager
 def db():
-    conn = get_connection()
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+    if DB_ENGINE == "mysql":
+        # Acquire semaphore BEFORE opening a connection — blocks if 10 requests
+        # are already using the DB, preventing RDS connection exhaustion.
+        _DB_SEM.acquire()
+        conn = None
+        try:
+            conn = _wrap_mysql_conn(_get_mysql())
+            yield conn
+            conn.commit()
+        except Exception:
+            if conn:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            raise
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            _DB_SEM.release()
+    else:
+        conn = _get_sqlite()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
 
 def init_db():
@@ -163,14 +302,78 @@ def init_db():
             for ddl in (
                 "ALTER TABLE findings ADD COLUMN file_paths TEXT",
                 "ALTER TABLE machines ADD COLUMN fda_granted TINYINT(1)",
+                "ALTER TABLE machines ADD COLUMN agent_status VARCHAR(20) NOT NULL DEFAULT 'active'",
             ):
                 try:
                     conn.execute(ddl)
                 except Exception:
                     pass  # column already exists
+
+            # admin_users is owned by THIS service, not the consumer Lambda.
+            # Every other MySQL table is created by the Lambda, which is why this
+            # branch only ran ALTERs — but the Lambda has no reason to know about
+            # dashboard roles, so the table is created here. CREATE TABLE IF NOT
+            # EXISTS is safe to run on every start.
+            try:
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS admin_users (
+                        email      VARCHAR(255) PRIMARY KEY,
+                        added_by   VARCHAR(255),
+                        added_at   VARCHAR(64) NOT NULL
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+                """)
+            except Exception as e:
+                print(f"WARNING: could not create admin_users: {e}")
+
+            # Seed the bootstrap admin. Without it the first deploy has zero
+            # admins and the admin-management UI is itself admin-gated, so
+            # nobody could ever grant access. ON DUPLICATE KEY makes it
+            # idempotent — re-running never overwrites an edited list.
+            _seed = os.getenv("BOOTSTRAP_ADMIN_EMAIL", "").strip().lower()
+            if _seed:
+                try:
+                    conn.execute(
+                        "INSERT INTO admin_users (email, added_by, added_at) "
+                        "VALUES (?,'bootstrap',?) "
+                        "ON DUPLICATE KEY UPDATE email=email",
+                        (_seed, _now_iso()),
+                    )
+                except Exception as e:
+                    print(f"WARNING: could not seed bootstrap admin: {e}")
         return
 
     with db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS admin_users (
+                email      VARCHAR(255) PRIMARY KEY,
+                added_by   VARCHAR(255),
+                added_at   VARCHAR(64) NOT NULL
+            )
+        """)
+
+        # Bootstrap. Without a seed the first deploy has zero admins and the
+        # admin-management UI is itself admin-gated — nobody could ever grant
+        # anyone access. INSERT OR IGNORE / ON DUPLICATE makes it idempotent, so
+        # re-running never overwrites a list that has since been edited.
+        _seed = os.getenv("BOOTSTRAP_ADMIN_EMAIL", "admin@example.com").strip().lower()
+        if _seed:
+            try:
+                if DB_ENGINE == "mysql":
+                    conn.execute(
+                        "INSERT INTO admin_users (email, added_by, added_at) "
+                        "VALUES (%s,'bootstrap',%s) "
+                        "ON DUPLICATE KEY UPDATE email=email",
+                        (_seed, _now_iso()),
+                    )
+                else:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO admin_users (email, added_by, added_at) "
+                        "VALUES (?,'bootstrap',?)",
+                        (_seed, _now_iso()),
+                    )
+            except Exception as e:
+                print(f"WARNING: could not seed bootstrap admin: {e}")
+
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS machines (
                 id          TEXT PRIMARY KEY,
@@ -233,11 +436,84 @@ def init_db():
                 status          TEXT NOT NULL DEFAULT 'pending',
                 fulfilled_at    TEXT
             );
+
+            -- Kept in step with the MySQL DDL in the consumer Lambda. It had
+            -- drifted: status, scan_id, last_seen, removed_at and
+            -- has_lifecycle_scripts existed only in MySQL, so any query using
+            -- them worked in production and raised "no such column" locally —
+            -- which makes the SQLite dev path useless for exactly the queries
+            -- most worth testing before deploying.
+            CREATE TABLE IF NOT EXISTS software (
+                id               TEXT PRIMARY KEY,
+                machine_id       TEXT NOT NULL,
+                name             TEXT NOT NULL,
+                version          TEXT NOT NULL DEFAULT '',
+                source           TEXT NOT NULL,
+                bundle_identifier TEXT,
+                extension_id     TEXT,
+                installed_path   TEXT,
+                has_lifecycle_scripts INTEGER NOT NULL DEFAULT 0,
+                status           TEXT NOT NULL DEFAULT 'installed',
+                -- first_seen exists on the MySQL side (added by the consumer's
+                -- migration block) but was missing here, so any query using it
+                -- worked in production and failed locally — which defeats the
+                -- point of having a SQLite dev path at all.
+                first_seen       TEXT,
+                scan_id          TEXT,
+                last_seen        TEXT,
+                removed_at       TEXT,
+                synced_at        TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_sw_machine ON software(machine_id);
+            CREATE INDEX IF NOT EXISTS idx_sw_name    ON software(name);
+            CREATE INDEX IF NOT EXISTS idx_sw_source  ON software(source);
+
+            CREATE TABLE IF NOT EXISTS launchd_items (
+                id         TEXT PRIMARY KEY,
+                machine_id TEXT NOT NULL,
+                label      TEXT NOT NULL,
+                program    TEXT,
+                run_at_load INTEGER NOT NULL DEFAULT 0,
+                keep_alive  INTEGER NOT NULL DEFAULT 0,
+                username   TEXT,
+                path       TEXT,
+                synced_at  TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_launchd_machine ON launchd_items(machine_id);
+
+            -- The rollup tables the consumer Lambda maintains in production.
+            -- They were missing here, so every dashboard aggregate that reads
+            -- them -- which is all of them, per tech.md "read the rollup
+            -- tables, not software" -- raised locally and, inside a broad
+            -- except, surfaced as an empty 200. Mirroring them keeps the
+            -- SQLite path able to test the code it exists to test.
+            CREATE TABLE IF NOT EXISTS software_rollup (
+                machine_id TEXT NOT NULL,
+                source     TEXT NOT NULL,
+                cnt        INTEGER NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (machine_id, source)
+            );
+
+            CREATE TABLE IF NOT EXISTS software_rollup_machine (
+                machine_id TEXT PRIMARY KEY,
+                total      INTEGER NOT NULL,
+                updated_at TEXT NOT NULL
+            );
         """)
         # Migrations — safe to run on existing DBs
         for ddl in (
             "ALTER TABLE findings ADD COLUMN file_paths TEXT",
             "ALTER TABLE machines ADD COLUMN fda_granted INTEGER",
+            "ALTER TABLE machines ADD COLUMN agent_status TEXT NOT NULL DEFAULT 'active'",
+            # Bring pre-existing local DBs up to the schema above.
+            "ALTER TABLE software ADD COLUMN has_lifecycle_scripts INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE software ADD COLUMN status TEXT NOT NULL DEFAULT 'installed'",
+            "ALTER TABLE software ADD COLUMN scan_id TEXT",
+            "ALTER TABLE software ADD COLUMN last_seen TEXT",
+            "ALTER TABLE software ADD COLUMN removed_at TEXT",
         ):
             try:
                 conn.execute(ddl)

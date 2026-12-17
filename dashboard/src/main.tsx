@@ -8,8 +8,10 @@ import "./index.css";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 10_000,
+      staleTime: 60_000,   // show cached data for 60s before re-fetching
+      gcTime: 300_000,     // keep unused data in cache for 5 min
       retry: 1,
+      refetchOnWindowFocus: false, // don't refetch just because user switched tabs
     },
   },
 });

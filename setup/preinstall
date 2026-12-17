@@ -3,5 +3,5 @@
 # binary so the upgrade can't race a live scan.
 set +e
 launchctl bootout system/com.sandwalk.daemon 2>/dev/null
-pkill -f "sandwalk daemon" 2>/dev/null
+pkill -f '^/opt/sandwalk/bin/sandwalk daemon$' 2>/dev/null
 exit 0

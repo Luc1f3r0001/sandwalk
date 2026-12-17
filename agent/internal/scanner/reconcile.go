@@ -1,37 +1,50 @@
 package scanner
 
 import (
+	"log"
+	"time"
+
+	"sandwalk/internal/localdb"
 	"sandwalk/internal/types"
 	"sandwalk/internal/uploader"
 )
 
-// Reconcile compares a file's freshly-scanned findings against the dashboard's
-// open findings for that file. For every secret that USED to be in the file but
-// is now gone, it flags "removed_active" (removed from the file, liveness unknown).
-//
-// We intentionally do NOT network-validate here: the plaintext is never
-// centralized (the server returns only a redacted last-4 hint), and the secret is
-// by definition gone from this file, so there's no live value to check. Flagging
-// removed_active is the honest, conservative outcome — a human or a full
-// re-validation scan resolves it. (Rotations are still detected the normal way:
-// a changed file re-scanned inactive → drop_hashes → rotated.)
+// Reconcile compares a file's freshly-scanned findings against the local db.
+// Secrets that were open but are no longer found are sent as removed_active_hashes —
+// the file changed but we can't confirm the secret is dead, so the user should rotate it.
+// Everything goes through API Gateway → SQS → Lambda, no dashboard dependency.
 func Reconcile(filePath string, current []types.Finding, client *uploader.Client, machine types.MachineInfo) {
-	open, err := client.OpenFindingsForFile(filePath)
-	if err != nil || len(open) == 0 {
+	open := localdb.Get().OpenForFile(filePath)
+	if len(open) == 0 {
 		return
 	}
+
 	currentHashes := map[string]bool{}
 	for _, f := range current {
 		currentHashes[f.ValueHash] = true
 	}
 
-	var removedActive []string
+	var removedHashes []string
 	for _, old := range open {
 		if !currentHashes[old.ValueHash] {
-			removedActive = append(removedActive, old.ValueHash)
+			removedHashes = append(removedHashes, old.ValueHash)
 		}
 	}
-	if len(removedActive) > 0 {
-		client.MarkRemovedActive(machine.MachineID, removedActive)
+	if len(removedHashes) == 0 {
+		return
+	}
+
+	// Mark locally as rotated (best local approximation), then tell the remote
+	// DB via removed_active_hashes — the secret left the file but may still be live.
+	localdb.Get().MarkRotated(removedHashes)
+	payload := types.ScanPayload{
+		Machine:             machine,
+		Scope:               "reconcile",
+		ScannedAt:           time.Now().UTC().Format(time.RFC3339),
+		RemovedActiveHashes: removedHashes,
+		Findings:            []types.Finding{},
+	}
+	if err := client.Upload(payload); err != nil {
+		log.Printf("reconcile %s: upload failed: %v", filePath, err)
 	}
 }

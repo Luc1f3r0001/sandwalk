@@ -33,5 +33,31 @@ dashboard/dist/
 *.keychain-db
 agent-key
 
+# Secret-scanner output files (may contain live findings/tokens)
+json
+*.kingfisher.json
+kingfisher-report*
+
 # macOS
 .DS_Store
+pip-wheels/
+*.tfvars
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# Local build prerequisites (provided at build time, not committed)
+kingfisher-linux-x64
+corporate-ca.pem
+
+# Lambda deployment packages (build artifacts)
+terraform/lambda/**/*.zip
+*.zip
+
+# Tool metadata
+.serena/
+vendor/
+
+# Local dev stack state (./deploy.sh local) — sqlite db + generated SECRET_KEY
+.local/
