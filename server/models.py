@@ -9,6 +9,7 @@ class MachineInfo(BaseModel):
     os_version: Optional[str] = None
     agent_version: Optional[str] = None
     fda_granted: Optional[bool] = None
+    fda_detail: Optional[dict] = None
 
 
 class FindingPayload(BaseModel):
@@ -90,3 +91,5 @@ class MachineOut(BaseModel):
     total_open: int
     agent_version: Optional[str] = None
     fda_granted: Optional[bool] = None
+    fda_detail: Optional[dict] = None
+    agent_status: Optional[str] = None

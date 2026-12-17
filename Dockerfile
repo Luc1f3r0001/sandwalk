@@ -5,7 +5,7 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-ARG KINGFISHER_VERSION=1.105.0
+ARG KINGFISHER_VERSION=1.113.0
 
 # curl is kept — the ECS container health check uses it.
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
     && rm -rf /var/lib/apt/lists/*
 
 COPY server/requirements.txt requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt httpx pyyaml
+RUN pip install --no-cache-dir -r requirements.txt httpx pyyaml boto3
 
 COPY server/ server/
 COPY VERSION VERSION
@@ -29,4 +29,10 @@ EXPOSE 8000
 ENV PYTHONPATH=/app
 ENV KINGFISHER_BIN=/usr/local/bin/kingfisher
 
-CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+# Single worker, deliberately. The expensive inventory aggregates are cached in
+# process memory; with 2 workers each has its own cache, so roughly half of all
+# requests hit a cold cache and pay the full query cost. Concurrency is not lost:
+# the route handlers are sync `def`, so Starlette runs them in a thread pool and
+# multiple requests are still served in parallel. The work is I/O-bound on MySQL,
+# not CPU-bound, so a second process buys nothing.
+CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

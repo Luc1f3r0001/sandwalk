@@ -1,7 +1,7 @@
 // Package patterns holds Sandwalk's curated detector metadata (severity,
 // category, blast radius, remediation) and the mapping from Kingfisher rule IDs
 // to our pattern IDs. Kingfisher provides detection + validation; we keep our
-// own Sandwalk-specific severity and remediation copy.
+// own Acme-specific severity and remediation copy.
 package patterns
 
 import (
@@ -21,7 +21,7 @@ type Pattern struct {
 	Remediation string
 }
 
-// PATTERNS — the 17 supply-chain detectors Sandwalk reports on.
+// PATTERNS — the 16 supply-chain detectors Sandwalk reports on.
 var PATTERNS = map[string]Pattern{
 	"aws_access_key_id": {
 		ID: "aws_access_key_id", Name: "AWS Access Key ID", Severity: "high", Category: "cloud",
@@ -62,11 +62,6 @@ var PATTERNS = map[string]Pattern{
 		ID: "stripe_live_secret", Name: "Stripe Live Secret Key", Severity: "critical", Category: "payment",
 		BlastRadius: "Full Stripe account — charge cards, issue refunds, read customer PII, create payouts to attacker bank.",
 		Remediation: "dashboard.stripe.com → Developers → API Keys → Roll key immediately. Review API logs for unauthorized charges.",
-	},
-	"razorpay_key_id": {
-		ID: "razorpay_key_id", Name: "Razorpay Key ID", Severity: "critical", Category: "payment",
-		BlastRadius: "Live payment ops — create orders, capture payments, issue refunds, access customer data.",
-		Remediation: "dashboard.razorpay.com → Settings → API Keys → Regenerate. Pair with new secret immediately.",
 	},
 	"openai_key": {
 		ID: "openai_key", Name: "OpenAI API Key", Severity: "high", Category: "ai",
@@ -112,30 +107,29 @@ var PATTERNS = map[string]Pattern{
 
 // kingfisherRuleToPattern maps a Kingfisher rule ID to our pattern ID.
 var kingfisherRuleToPattern = map[string]string{
-	"kingfisher.aws.1":         "aws_access_key_id",
-	"kingfisher.aws.2":         "aws_secret_access_key",
-	"kingfisher.aws.4":         "aws_session_token",
-	"kingfisher.github.1":      "github_pat_fine_grained",
-	"kingfisher.github.2":      "github_pat_classic",
-	"kingfisher.github.3":      "github_oauth_token",
-	"kingfisher.gitlab.1":      "gitlab_pat",
-	"kingfisher.stripe.2":      "stripe_live_secret",
-	"kingfisher.razorpay.1":    "razorpay_key_id",
-	"kingfisher.openai.1":      "openai_key",
-	"kingfisher.openai.2":      "openai_key",
-	"kingfisher.openai.3":      "openai_key",
-	"kingfisher.anthropic.1":   "anthropic_key",
-	"kingfisher.google.7":      "google_api_key",
-	"kingfisher.gcp.1":         "gcp_service_account",
-	"kingfisher.gcp.3":         "gcp_service_account",
-	"kingfisher.npm.1":         "npm_token",
-	"kingfisher.npm.2":         "npm_token",
-	"kingfisher.pypi.1":        "pypi_token",
-	"kingfisher.dockerhub.1":   "dockerhub_pat",
-	"kingfisher.pem.1":         "ssh_private_key",
-	"kingfisher.pem.2":         "ssh_private_key",
-	"kingfisher.privkey.1":     "ssh_private_key", // encrypted (has passphrase)
-	"kingfisher.privkey.2":     "ssh_private_key", // unencrypted (no passphrase)
+	"kingfisher.aws.1":       "aws_access_key_id",
+	"kingfisher.aws.2":       "aws_secret_access_key",
+	"kingfisher.aws.4":       "aws_session_token",
+	"kingfisher.github.1":    "github_pat_fine_grained",
+	"kingfisher.github.2":    "github_pat_classic",
+	"kingfisher.github.3":    "github_oauth_token",
+	"kingfisher.gitlab.1":    "gitlab_pat",
+	"kingfisher.stripe.2":    "stripe_live_secret",
+	"kingfisher.openai.1":    "openai_key",
+	"kingfisher.openai.2":    "openai_key",
+	"kingfisher.openai.3":    "openai_key",
+	"kingfisher.anthropic.1": "anthropic_key",
+	"kingfisher.google.7":    "google_api_key",
+	"kingfisher.gcp.1":       "gcp_service_account",
+	"kingfisher.gcp.3":       "gcp_service_account",
+	"kingfisher.npm.1":       "npm_token",
+	"kingfisher.npm.2":       "npm_token",
+	"kingfisher.pypi.1":      "pypi_token",
+	"kingfisher.dockerhub.1": "dockerhub_pat",
+	"kingfisher.pem.1":       "ssh_private_key",
+	"kingfisher.pem.2":       "ssh_private_key",
+	"kingfisher.privkey.1":   "ssh_private_key", // encrypted (has passphrase)
+	"kingfisher.privkey.2":   "ssh_private_key", // unencrypted (no passphrase)
 }
 
 // EncryptedSSHRules are the Kingfisher rule IDs that indicate a passphrase-
@@ -181,7 +175,6 @@ var validationRuleFor = map[string]string{
 	"github_oauth_token":      "kingfisher.github.3",
 	"gitlab_pat":              "kingfisher.gitlab.1",
 	"stripe_live_secret":      "kingfisher.stripe.2",
-	"razorpay_key_id":         "kingfisher.razorpay.1",
 	"openai_key":              "kingfisher.openai.1",
 	"anthropic_key":           "kingfisher.anthropic.1",
 	"google_api_key":          "kingfisher.google.7",

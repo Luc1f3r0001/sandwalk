@@ -1,0 +1,106 @@
+import { useState } from "react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { api } from "../api/client";
+import { Pager } from "./Pager";
+import type { SoftwareBucket } from "../types";
+
+const PAGE = 8;
+
+const BUCKETS: { key: SoftwareBucket | ""; label: string }[] = [
+  { key: "", label: "ALL" },
+  { key: "ai", label: "AI" },
+  { key: "editor", label: "EDITOR" },
+  { key: "browser", label: "BROWSER" },
+  { key: "package", label: "PACKAGES" },
+];
+
+const BUCKET_COLOR: Record<string, string> = {
+  ai: "var(--purple)",
+  editor: "var(--orange)",
+  browser: "var(--text-3)",
+  package: "var(--text-2)",
+};
+
+/**
+ * Newly-appeared software across the fleet.
+ *
+ * Server-side paginated rather than fetch-all-and-slice: the software table is
+ * hundreds of thousands of rows in production and a client-side "load everything then paginate"
+ * would pull the lot over the wire to render eight lines.
+ */
+export function RecentSoftwarePanel() {
+  const [bucket, setBucket] = useState<SoftwareBucket | "">("");
+  const [offset, setOffset] = useState(0);
+
+  const { data, isFetching } = useQuery({
+    queryKey: ["recent-software", bucket, offset],
+    queryFn: () => api.getRecentSoftware({ days: 7, bucket: bucket || undefined, limit: PAGE, offset }),
+    // Keeps the previous page visible while the next loads, so paging does not
+    // collapse the panel to a spinner and jump the page height.
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+  });
+
+  const total = data?.total ?? 0;
+  const from = total === 0 ? 0 : offset + 1;
+  const to = Math.min(offset + PAGE, total);
+
+  function pick(b: SoftwareBucket | "") {
+    setBucket(b);
+    setOffset(0); // a filter change invalidates the current offset
+  }
+
+  return (
+    <div className="rounded-lg p-5" style={{ background: "var(--bg-card)", border: "1px solid var(--line)" }}>
+      <div className="flex items-center justify-between mb-3">
+        <span className="font-mono text-xs tracking-widest" style={{ color: "var(--text-2)" }}>
+          NEW SOFTWARE · 7 DAYS
+        </span>
+        <div className="flex gap-1">
+          {BUCKETS.map(b => (
+            <button
+              key={b.key || "all"}
+              onClick={() => pick(b.key)}
+              className="font-mono text-[10px] px-2 py-0.5 rounded transition-colors"
+              style={{
+                background: bucket === b.key ? "var(--border)" : "transparent",
+                color: bucket === b.key ? "var(--text)" : "var(--text-dim)",
+                border: "1px solid " + (bucket === b.key ? "var(--border-hi)" : "transparent"),
+              }}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {total === 0 && !isFetching ? (
+        <p className="text-xs font-mono py-6 text-center" style={{ color: "var(--text-dim)" }}>
+          NOTHING NEW IN THIS WINDOW
+        </p>
+      ) : (
+        <div className="space-y-0.5" style={{ opacity: isFetching ? 0.55 : 1, transition: "opacity 120ms" }}>
+          {(data?.items ?? []).map(p => (
+            <div key={`${p.machine_id}-${p.source}-${p.name}`} className="flex items-center gap-3 py-1">
+              <span
+                className="font-mono text-[9px] px-1.5 py-0.5 rounded flex-shrink-0 w-16 text-center"
+                style={{ color: BUCKET_COLOR[p.bucket], border: `1px solid ${BUCKET_COLOR[p.bucket]}33` }}
+              >
+                {p.bucket.toUpperCase()}
+              </span>
+              <span className="text-xs truncate flex-1" style={{ color: "var(--text)" }}>{p.name}</span>
+              <span className="font-mono text-[10px] flex-shrink-0" style={{ color: "var(--text-3)" }}>{p.version || "—"}</span>
+              <span className="font-mono text-[10px] truncate w-28 text-right flex-shrink-0" style={{ color: "var(--text-dim)" }}>
+                {p.hostname ?? p.machine_id.slice(0, 8)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-3 pt-3" style={{ borderTop: "1px solid var(--border)" }}>
+        <Pager offset={offset} pageSize={PAGE} total={total} onChange={setOffset} />
+      </div>
+    </div>
+  );
+}

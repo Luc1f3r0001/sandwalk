@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sandwalk post-install: single Go binary + bundled Kingfisher. Runs as root
+# Sandwalk v2 post-install: single Go binary + bundled Kingfisher. Runs as root
 # inside the macOS .pkg installer.
 set -e
 
@@ -10,6 +10,32 @@ DAEMON_LABEL="com.sandwalk.daemon"
 echo "[1/5] Creating directories..."
 mkdir -p "$INSTALL_DIR/bin" /var/db/sandwalk /var/log/sandwalk
 chmod 755 "$INSTALL_DIR/bin"
+# Root-only state. /var/db/sandwalk holds the findings cache (paths and masked
+# previews of every user's secrets), the upload queue and the update downloads;
+# it was 0755 with 0644 files. Tighten what earlier versions left behind too.
+chown -R root:wheel /var/db/sandwalk
+chmod 700 /var/db/sandwalk
+find /var/db/sandwalk -type f -exec chmod 600 {} + 2>/dev/null || true
+find /var/db/sandwalk -mindepth 1 -type d -exec chmod 700 {} + 2>/dev/null || true
+
+echo "[1b] Cleaning up what slowed machines down before 1.4.45..."
+# 1. The log was never rotated: hundreds of MB, ~99% one line repeated per
+#    child process ("MallocStackLogging: can't turn off..."). Keep the last
+#    20 MB of real lines, compressed; the daemon rotates daily from now on and
+#    deletes anything older than 30 days.
+LOG=/var/log/sandwalk/daemon.log
+if [ -f "$LOG" ] && [ "$(stat -f %z "$LOG" 2>/dev/null || echo 0)" -gt 52428800 ]; then
+    KEEP="$LOG.$(date +%Y%m%d-%H%M%S)-pre-1.4.45"
+    grep -v "MallocStackLogging" "$LOG" 2>/dev/null | tail -c 20971520 > "$KEEP" || true
+    gzip -f "$KEEP" 2>/dev/null || true
+    : > "$LOG"
+fi
+chmod 600 "$LOG" /var/log/sandwalk/daemon.log.* 2>/dev/null || true
+chmod 700 /var/log/sandwalk
+# 2. Old self-updates were downloaded to /tmp and never deleted. Each one is a
+#    full package carrying the agent key, readable by any user.
+rm -f /tmp/Sandwalk-*.pkg /tmp/Sandwalk-*.pkg.part /private/tmp/Sandwalk-*.pkg /private/tmp/Sandwalk-*.pkg.part 2>/dev/null || true
+# 3. The leaked memory goes when the daemon restarts in step 5.
 
 echo "[2/5] Binaries..."
 # Payload already placed sandwalk + kingfisher under /opt/sandwalk/bin.
@@ -19,19 +45,39 @@ chmod +x "$INSTALL_DIR/bin/sandwalk" "$INSTALL_DIR/bin/kingfisher"
 echo "[3/5] CLI symlink..."
 ln -sf "$INSTALL_DIR/bin/sandwalk" /usr/local/bin/sandwalk
 
-echo "[4/5] Stopping any previous daemon..."
+echo "[4/5] Stopping previous daemons + purging stale pre-rename services..."
 launchctl bootout system/"$DAEMON_LABEL" 2>/dev/null || true
-# Kill any orphaned daemon not registered with launchd. Loop to catch a launchd
-# KeepAlive resurrection of the old binary mid-install.
+# Purge the stale pre-rename "secrets-scanner" services and the old Python
+# menu-bar LaunchAgent — these have been zombie-restarting the old scanner.
+CONSOLE_USER=$(stat -f "%Su" /dev/console 2>/dev/null || echo "")
+CONSOLE_UID=$(id -u "$CONSOLE_USER" 2>/dev/null || echo "")
+launchctl bootout system/com.example.secrets-scanner.daemon 2>/dev/null || true
+if [ -n "$CONSOLE_UID" ]; then
+    launchctl bootout gui/"$CONSOLE_UID"/com.example.secrets-scanner 2>/dev/null || true
+    launchctl bootout gui/"$CONSOLE_UID"/com.sandwalk 2>/dev/null || true
+fi
+rm -f /Library/LaunchDaemons/com.example.secrets-scanner.daemon.plist
+rm -f /Library/LaunchAgents/com.example.secrets-scanner.plist
+rm -f /Library/LaunchAgents/com.sandwalk.plist
+# Kill any orphaned Python or Go daemons not registered with launchd. Loop to
+# catch a launchd KeepAlive resurrection of the old binary mid-install.
 for _ in 1 2 3; do
-    pkill -9 -f "sandwalk daemon" 2>/dev/null || true
+    # Exact command only. The old pattern matched ANY process whose command line
+    # contained "sandwalk daemon" (an editor, a tail -f, a monitoring script).
+    pkill -9 -f '^/opt/sandwalk/bin/sandwalk daemon$' 2>/dev/null || true
+    pkill -9 -f "agent.daemon" 2>/dev/null || true
+    pkill -9 -f "agent.app" 2>/dev/null || true
     sleep 1
 done
 
 echo "[5/5] Installing + loading LaunchDaemon..."
 cp "$INSTALL_DIR/com.sandwalk.daemon.plist" "$DAEMON_PLIST"
 chown root:wheel "$DAEMON_PLIST"
-chmod 644 "$DAEMON_PLIST"
+# 0600: the plist carries the fleet AGENT_KEY. It was 0644, so any user on any
+# fleet Mac could read the key. launchd reads it as root; nothing else needs it.
+chmod 600 "$DAEMON_PLIST"
+# The staged copy under /opt/sandwalk carries the same key.
+chmod 600 "$INSTALL_DIR/com.sandwalk.daemon.plist"
 launchctl bootstrap system "$DAEMON_PLIST" 2>/dev/null || launchctl load "$DAEMON_PLIST"
 launchctl kickstart -k system/"$DAEMON_LABEL" 2>/dev/null || true
 

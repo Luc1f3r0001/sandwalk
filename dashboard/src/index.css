@@ -2,82 +2,238 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Dark theme ─────────────────────────────────────── */
+/* ═══════════════════════════════════════════════════════════════════════════
+   Sandwalk — security console
+
+   Modelled on what security teams actually use (Datadog Cloud Security, Snyk,
+   Orca, GitHub Advanced Security) rather than on general SaaS. Three rules
+   come out of that reading and drive everything below.
+
+   1. METRICS ARE TILES, NOT CHARTS. A bordered tile with a small label above a
+      large number. No sparkline, no delta, no pie. Every one of those consoles
+      leads with a row of plain counts because the question is "how much is
+      there right now", not "what is the trend".
+
+   2. SEVERITY IS A CHIP ROW. `12 CRITICAL  340 HIGH  95 MEDIUM` as small
+      tinted chips is the genre's native unit — it reads faster than four stat
+      cards and takes one line instead of a grid.
+
+   3. FILL IS RESERVED FOR LIVENESS. Severity chips are tinted and outlined;
+      the only SOLID chip in the entire product is LIVE — a credential that was
+      exercised against its provider and answered. Fill versus outline
+      separates "how bad would this be" from "is it real right now" far more
+      sharply than another hue could, and keeps the palette tight.
+
+   Neutrals are cool and slightly blue — the temperature these consoles use,
+   and a deliberate change from the warm sand of the previous attempt.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 :root, [data-theme="dark"] {
-  --bg:        #0a0a0a;
-  --bg-panel:  #111111;
-  --bg-card:   #161616;
-  --bg-row:    #1c1c1c;
-  --border:    #222222;
-  --border-hi: #333333;
+  --bg:        #0b0d10;
+  --panel:     #12151a;
+  --raise:     #171b21;
+  --row-hover: #161a20;
 
-  --text:      #f0f0f0;
-  --text-2:    #888888;
-  --text-3:    #555555;
-  --text-dim:  #333333;
+  --line:      #1f242c;
+  --line-2:    #2b323c;
 
-  /* No blue accent — white/zinc for interactive elements */
-  --accent:    #e0e0e0;
-  --accent-bg: rgba(255,255,255,0.06);
-  --accent-bd: #333333;
+  --text:      #e8ecf1;
+  --text-2:    #9aa4b2;
+  /* --text-3 is the RESTING colour of every unselected control — toggles,
+     chips, facet links, actions. It is body-sized interactive text, so it
+     owes 4.5:1 against every ground it sits on. #6b7684 gave 4.22 on --bg
+     and 3.96 on --panel, so the unselected half of every control failed.
+     #7b8591: 5.19 on --bg, 4.88 on --panel, 4.61 on --raise. */
+  --text-3:    #7b8591;
+  /* --text-4 is DECORATIVE ONLY — dividers, "/" separators, DetailRow labels,
+     placeholder words, and disabled controls (WCAG 1.4.3 exempts those). It
+     cannot reach 4.5:1 without collapsing into --text-3, so nothing
+     interactive and enabled may use it. */
+  --text-4:    #49535f;
 
-  /* Severity — used only for status, kept muted */
-  --red:       #e05252;  --red-bg:    #1f1010;  --red-bd:   #2e1a1a;
-  --orange:    #d4854a;  --orange-bg: #1e1208;  --orange-bd:#2d1d0e;
-  --amber:     #c9a227;
-  --green:     #4caf7d;  --green-bg:  #0d1e14;  --green-bd: #162b1e;
-  --purple:    #9b72d0;  --purple-bg: #16102a;  --purple-bd:#231a3d;
-  --muted-bg:  #161616;  --muted-bd:  #222222;
+  /* Severity ramp — tinted chips only, never a page-level fill. */
+  --crit:      #f0666b;  --crit-bg:  #2a1315;  --crit-bd:  #4a1f22;
+  --high:      #eb8a45;  --high-bg:  #2a1a0d;  --high-bd:  #4a2c15;
+  --med:       #e0b23c;  --med-bg:   #262009;  --med-bd:   #443714;
+  --low:       #6f95d8;  --low-bg:   #131a26;  --low-bd:   #24314a;
 
-  --topbar:    #111111;
-  --sidebar:   #111111;
-  --header-border: #222222;
+  /* Bar fills are separate from chip text. Chip colours are tuned for
+     contrast against their own tinted background; poured into a 6 px bar they
+     read muddy — especially medium, which has to darken to near-brown to stay
+     legible as text on a light ground. */
+  --crit-bar:  #f0666b;
+  --high-bar:  #eb8a45;
+  --med-bar:   #e0b23c;
+  --low-bar:   #6f95d8;
+
+  /* The one solid chip in the product. */
+  --live:      #ff4d5e;
+  --live-ink:  #ffffff;
+
+  /* Non-alarm states. */
+  --ok:        #4e9d7c;
+  --stale:     #6b7684;
+
+  --focus:     rgba(111,149,216,0.6);
+  --shadow:    0 1px 2px rgba(0,0,0,.4);
 }
 
-/* ── Light theme ─────────────────────────────────────── */
 [data-theme="light"] {
-  --bg:        #f5f5f5;
-  --bg-panel:  #ffffff;
-  --bg-card:   #ffffff;
-  --bg-row:    #fafafa;
-  --border:    #e5e5e5;
-  --border-hi: #d4d4d4;
+  --bg:        #f6f7f9;
+  --panel:     #ffffff;
+  --raise:     #f1f3f6;
+  --row-hover: #f4f6f9;
 
-  --text:      #171717;
-  --text-2:    #525252;
-  --text-3:    #737373;
-  --text-dim:  #a3a3a3;
+  --line:      #e2e6ec;
+  --line-2:    #cdd4dd;
 
-  --accent:    #171717;
-  --accent-bg: rgba(0,0,0,0.05);
-  --accent-bd: #d4d4d4;
+  --text:      #101720;
+  --text-2:    #59636f;
+  /* See the dark-theme note. Light was the worse of the two: #7b8592 gave
+     3.49 on --bg and 3.37 on --raise. #666f79: 4.77 on --bg, 5.11 on
+     --panel, 4.60 on --raise. */
+  --text-3:    #666f79;
+  --text-4:    #a3acb8;
 
-  --red:       #dc2626;  --red-bg:    #fef2f2;  --red-bd:   #fecaca;
-  --orange:    #ea580c;  --orange-bg: #fff7ed;  --orange-bd:#fed7aa;
-  --amber:     #d97706;
-  --green:     #16a34a;  --green-bg:  #f0fdf4;  --green-bd: #bbf7d0;
-  --purple:    #7c3aed;  --purple-bg: #f5f3ff;  --purple-bd:#ddd6fe;
-  --muted-bg:  #fafafa;  --muted-bd:  #e5e5e5;
+  --crit:      #c22b32;  --crit-bg:  #fdeced;  --crit-bd:  #f6c9cb;
+  --high:      #b45816;  --high-bg:  #fdf1e7;  --high-bd:  #f4d5b8;
+  --med:       #8a6510;  --med-bg:   #fbf3dc;  --med-bd:   #ecdcac;
+  --low:       #2f5fa8;  --low-bg:   #eaf1fb;  --low-bd:   #c6d8f0;
 
-  --topbar:    #ffffff;
-  --sidebar:   #ffffff;
-  --header-border: #e5e5e5;
+  --crit-bar:  #e04352;
+  --high-bar:  #ef8a3c;
+  --med-bar:   #e0b02f;
+  --low-bar:   #6f9ee0;
+
+  --live:      #d81f36;
+  --live-ink:  #ffffff;
+
+  --ok:        #2f7256;
+  --stale:     #7b8592;
+
+  --focus:     rgba(47,95,168,0.5);
+  --shadow:    0 1px 2px rgba(16,23,32,.06);
+}
+
+/* ── Type ────────────────────────────────────────────────────────────────
+   Platform faces. Every machine in the fleet is macOS and so is every
+   operator, so this reads native, loads no webfont, and gives a TLS-inspecting proxy
+   nothing to intercept.                                                    */
+:root {
+  --f-ui:   -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --f-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--f-ui);
   background: var(--bg);
   color: var(--text);
+  font-size: 13px;
   -webkit-font-smoothing: antialiased;
-  transition: background 0.2s, color 0.2s;
+  -moz-osx-font-smoothing: grayscale;
+  /* This console is almost entirely columns of digits; they must line up. */
+  font-variant-numeric: tabular-nums;
+}
+
+a { color: inherit; text-decoration: none; }
+
+/* ── Primitives ─────────────────────────────────────────────────────────── */
+
+.eyebrow {
+  font-family: var(--f-mono);
+  font-size: 10px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.mono { font-family: var(--f-mono); }
+
+/* The genre's core container: a bordered tile on the panel colour. */
+.tile {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.rule { border-bottom: 1px solid var(--line); }
+
+.tr { border-bottom: 1px solid var(--line); }
+.tr:last-child { border-bottom: none; }
+.tr-hover:hover { background: var(--row-hover); }
+
+.lnk { color: var(--text-3); transition: color 120ms ease; }
+.lnk:hover { color: var(--text); }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Press feedback.
+   Hover is applied by inline handlers in console.tsx, which a keyboard or
+   touch user never triggers, and there was no :active rule anywhere — so a
+   click produced no confirmation at all. This spends no new hue: it dims to
+   the same value the element would reach mid-transition, for 120ms. */
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active,
+a:active {
+  opacity: 0.72;
+}
+
+/* Live marker — the only animation, on the only fact that changes. */
+@keyframes livePulse { 0%,100% { opacity: 1 } 50% { opacity: .45 } }
+.live-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--live);
+  animation: livePulse 2.2s ease-in-out infinite;
+  flex: none;
 }
 
 @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
 .blink { animation: blink 1s step-end infinite; }
 
-::-webkit-scrollbar { width: 5px; height: 5px; }
-::-webkit-scrollbar-track { background: var(--bg); }
-::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .live-dot, .blink { animation: none; }
+  * { transition: none !important; }
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-4); }
+
+/* ── Legacy token aliases ────────────────────────────────────────────────
+   Migration aid so pages not yet reworked still render correctly against the
+   new palette. Nothing new should use these; the block is deleted once no
+   page references them.                                                     */
+:root, [data-theme="dark"], [data-theme="light"] {
+  --bg-panel:  var(--panel);
+  --bg-card:   var(--panel);
+  --bg-row:    var(--raise);
+  --border:    var(--line);
+  --border-hi: var(--line-2);
+  --text-dim:  var(--text-4);
+
+  --accent:    var(--text);
+  --accent-bg: var(--raise);
+  --accent-bd: var(--line-2);
+
+  --red:       var(--crit);  --red-bg:    var(--crit-bg);  --red-bd:    var(--crit-bd);
+  --orange:    var(--high);  --orange-bg: var(--high-bg);  --orange-bd: var(--high-bd);
+  --amber:     var(--med);
+  --green:     var(--ok);    --green-bg:  var(--raise);    --green-bd:  var(--line-2);
+  --purple:    var(--low);   --purple-bg: var(--low-bg);   --purple-bd: var(--low-bd);
+  --muted-bg:  var(--raise); --muted-bd:  var(--line);
+
+  --ember:     var(--live);
+  --ember-bg:  var(--crit-bg);
+  --ember-bd:  var(--crit-bd);
+
+  --topbar:    var(--bg);
+  --sidebar:   var(--bg);
+  --header-border: var(--line);
+}

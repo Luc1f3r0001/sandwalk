@@ -1,0 +1,299 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>PayloadContent</key>
+    <array>
+        <dict>
+            <key>PayloadDescription</key>
+            <string>Grants the Sandwalk daemon, Kingfisher scan worker, and osqueryi inventory binary full access to all macOS TCC-protected locations: Full Disk Access, Downloads, Desktop, Documents, Network Volumes and Removable Volumes. Each category is listed explicitly because macOS 13+ enforces them as separate TCC grants even when Full Disk Access is already granted. CodeRequirement uses path-only identifier (no certificate hash) so the grant works for both signed and ad-hoc builds.</string>
+            <key>PayloadDisplayName</key>
+            <string>Sandwalk Privacy Preferences</string>
+            <key>PayloadIdentifier</key>
+            <string>com.acme.pppc.sandwalk.00000000-0000-4000-8000-000000000902</string>
+            <key>PayloadOrganization</key>
+            <string>Acme Technologies</string>
+            <key>PayloadType</key>
+            <string>com.apple.TCC.configuration-profile-policy</string>
+            <key>PayloadUUID</key>
+            <string>00000000-0000-4000-8000-000000000902</string>
+            <key>PayloadVersion</key>
+            <integer>2</integer>
+            <key>Services</key>
+            <dict>
+
+                <!-- Full Disk Access: covers Mail, Time Machine, third-party app data, Safari containers, etc. -->
+                <key>SystemPolicyAllFiles</key>
+                <array>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.sandwalk"</string>
+                        <key>Comment</key>
+                        <string>Sandwalk daemon — Full Disk Access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/sandwalk</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.sandwalk.kingfisher"</string>
+                        <key>Comment</key>
+                        <string>Kingfisher scan worker — Full Disk Access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/kingfisher</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.osquery.osqueryd"</string>
+                        <key>Comment</key>
+                        <string>osqueryi inventory binary — Full Disk Access (required for safari_extensions, TCC.db, and all protected user directories)</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/osqueryi</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                </array>
+
+                <!-- Downloads folder: separate TCC category in macOS 13+, not subsumed by FDA -->
+                <key>SystemPolicyDownloadsFolder</key>
+                <array>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.sandwalk"</string>
+                        <key>Comment</key>
+                        <string>Sandwalk daemon — ~/Downloads access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/sandwalk</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.sandwalk.kingfisher"</string>
+                        <key>Comment</key>
+                        <string>Kingfisher — ~/Downloads access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/kingfisher</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.osquery.osqueryd"</string>
+                        <key>Comment</key>
+                        <string>osqueryi — ~/Downloads access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/osqueryi</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                </array>
+
+                <!-- Desktop folder: separate TCC category in macOS 13+ -->
+                <key>SystemPolicyDesktopFolder</key>
+                <array>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.sandwalk"</string>
+                        <key>Comment</key>
+                        <string>Sandwalk daemon — ~/Desktop access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/sandwalk</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.sandwalk.kingfisher"</string>
+                        <key>Comment</key>
+                        <string>Kingfisher — ~/Desktop access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/kingfisher</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.osquery.osqueryd"</string>
+                        <key>Comment</key>
+                        <string>osqueryi — ~/Desktop access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/osqueryi</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                </array>
+
+                <!-- Documents folder: separate TCC category in macOS 13+ -->
+                <key>SystemPolicyDocumentsFolder</key>
+                <array>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.sandwalk"</string>
+                        <key>Comment</key>
+                        <string>Sandwalk daemon — ~/Documents access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/sandwalk</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.sandwalk.kingfisher"</string>
+                        <key>Comment</key>
+                        <string>Kingfisher — ~/Documents access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/kingfisher</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.osquery.osqueryd"</string>
+                        <key>Comment</key>
+                        <string>osqueryi — ~/Documents access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/osqueryi</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                </array>
+
+                <!-- Network Volumes: SMB/NFS shares -->
+                <key>SystemPolicyNetworkVolumes</key>
+                <array>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.sandwalk"</string>
+                        <key>Comment</key>
+                        <string>Sandwalk daemon — network volume access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/sandwalk</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.osquery.osqueryd"</string>
+                        <key>Comment</key>
+                        <string>osqueryi — network volume access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/osqueryi</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                </array>
+
+                <!-- Removable Volumes: USB drives, external SSDs -->
+                <key>SystemPolicyRemovableVolumes</key>
+                <array>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.sandwalk"</string>
+                        <key>Comment</key>
+                        <string>Sandwalk daemon — removable volume access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/sandwalk</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                    <dict>
+                        <key>Allowed</key>
+                        <true/>
+                        <key>CodeRequirement</key>
+                        <string>identifier "com.osquery.osqueryd"</string>
+                        <key>Comment</key>
+                        <string>osqueryi — removable volume access</string>
+                        <key>Identifier</key>
+                        <string>/opt/sandwalk/bin/osqueryi</string>
+                        <key>IdentifierType</key>
+                        <string>path</string>
+                        <key>StaticCode</key>
+                        <false/>
+                    </dict>
+                </array>
+
+            </dict>
+        </dict>
+    </array>
+    <key>PayloadDescription</key>
+    <string>Grants Sandwalk full filesystem traversal on macOS 13+ (Ventura/Sonoma/Sequoia). Full Disk Access alone no longer covers Downloads, Desktop or Documents — each requires an explicit separate grant. CodeRequirement uses identifier-only (no certificate hash) so the profile works for both production-signed and ad-hoc builds deployed via MDM.</string>
+    <key>PayloadDisplayName</key>
+    <string>Sandwalk — Full Filesystem Access</string>
+    <key>PayloadIdentifier</key>
+    <string>com.acme.pppc.sandwalk.00000000-0000-4000-8000-000000000901</string>
+    <key>PayloadOrganization</key>
+    <string>Acme Technologies</string>
+    <key>PayloadScope</key>
+    <string>System</string>
+    <key>PayloadType</key>
+    <string>Configuration</string>
+    <key>PayloadUUID</key>
+    <string>00000000-0000-4000-8000-000000000901</string>
+    <key>PayloadVersion</key>
+    <integer>2</integer>
+</dict>
+</plist>
